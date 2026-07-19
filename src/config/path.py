@@ -29,6 +29,7 @@ NODE_EMB_PATH = PRETRAIN_DIR / "node_emb.pkl"
 
 CKPT_DIR = PROJECT_ROOT / "ckpt" # downstream model checkpoints
 INFER_DIR = PROJECT_ROOT / "infer" # downstream inference results
+LOGS_DIR = PROJECT_ROOT / "logs" # experiment log files
 
 PREPROC_DIR = PROJECT_ROOT / "preproc" # downstream preprocessing artifacts
 DS_PREPROCESSORS_PATH = PREPROC_DIR / "ds_preprocessors.pkl"

@@ -23,6 +23,11 @@ def train_lightgcn(model, node_views, node_names,
         torch.tensor(np.stack(views_v3), dtype=torch.float, device=device)
     ]
 
+    # view propagation uses only the fixed adjacency and the given features
+    # (no learnable parameters), so it is constant across steps — precompute once
+    with torch.no_grad():
+        view_emb_list = [model.propagate(X=Xv) for Xv in target_views]
+
     for epoch in range(1, epochs + 1):
         model.train()
         proj.train()
@@ -34,9 +39,8 @@ def train_lightgcn(model, node_views, node_names,
         for step in range(0, n_nodes, batch_size_nodes):
             optimizer.zero_grad()
 
-            # anchor: View 2
+            # anchor: View 2 (depends on the embedding table → recompute per step)
             anchor_emb = model.propagate()
-            view_emb_list = [model.propagate(X=Xv) for Xv in target_views]
 
             batch = perm[step: step + batch_size_nodes]
 

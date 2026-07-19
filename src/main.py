@@ -1,6 +1,5 @@
 import pandas as pd
 import os
-import gc
 import json
 import time
 import argparse
@@ -118,10 +117,6 @@ def main():
             if count >= args.patience: # early stopping
                 log(f"[Early Stopping] No improvement for {args.patience} epochs. Stopping", log_file)
                 break
-
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
 
         epoch_time = time.time() - epoch_start
         log(f"[Epoch {epoch+1}/{args.epochs}] Time: {epoch_time:.2f} sec | Train MAE: {train_mae:.4f} | Val MAE: {val_mae:.4f}", log_file)

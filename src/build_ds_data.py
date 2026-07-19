@@ -17,8 +17,13 @@ def merge_data(df: pd.DataFrame, node_emb: dict, merge_df: pd.DataFrame):
     """
     df.drop(['GT Spec Name'], axis=1, inplace=True)
     final_emb_dict = node_emb["final_emb"]
-    df = pd.merge(df, merge_df[["image_name", "GT Spec Name"]], how='left', on='image_name')
+    df = pd.merge(df, merge_df[["image_name", "GT Spec Name"]], how='left', on='image_name',
+                  validate="many_to_one")
     df["node_emb"] = df["GT Spec Name"].map(final_emb_dict)
+
+    missing = df["node_emb"].isna().sum()
+    if missing:
+        raise ValueError(f"{missing} rows have no node_emb (unmatched image_name or spec name)")
 
     return df
 

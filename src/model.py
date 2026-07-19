@@ -18,8 +18,10 @@ def get_model(name, head=True):
         transform (callable): input transform for the model
     """
     if name == 'inception':
-        weights = Inception_V3_Weights.DEFAULT 
-        model = inception_v3(weights=weights, aux_logits=True)
+        weights = Inception_V3_Weights.DEFAULT
+        model = inception_v3(weights=weights, aux_logits=True)  # pretrained weights require aux_logits=True
+        model.AuxLogits = None      # drop the aux classifier forward pass
+        model.aux_logits = False    # return a plain tensor even in train mode
         if head:
             model.fc = nn.Linear(model.fc.in_features, 1)   # [2048, 1]
         transform = weights.transforms()

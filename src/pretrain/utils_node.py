@@ -203,7 +203,7 @@ def compute_feature_importance():
     X_all_pre = pre.fit_transform(X_all)
 
     rf = RandomForestRegressor(criterion='absolute_error',
-                               random_state=42)
+                               random_state=42, n_jobs=-1)
     rf.fit(X_all_pre, y_all)
 
     importances = rf.feature_importances_
@@ -303,16 +303,16 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
 
     edge_pre, importances = compute_feature_importance()
 
-    processed_spec = edge_pre.transform(df[feature_cols])
-    processed_spec = np.asarray(
-        processed_spec.todense() if hasattr(processed_spec, "todense") else processed_spec
+    # spec_feat is identical within a GT Spec Name, so transforming one row per spec is enough
+    spec_unique = df.drop_duplicates(subset="GT Spec Name")
+    spec_matrix = edge_pre.transform(spec_unique[feature_cols])
+    spec_matrix = np.asarray(
+        spec_matrix.todense() if hasattr(spec_matrix, "todense") else spec_matrix
     )
+    spec_feat_by_name = dict(zip(spec_unique["GT Spec Name"], spec_matrix))
 
     cond_scaler = StandardScaler()
-    processed_cond = cond_scaler.fit_transform(df[cond_cols])
-
-    df["spec_feat"] = list(processed_spec)
-    df["cond_feat"] = list(processed_cond)
+    df["cond_feat"] = list(cond_scaler.fit_transform(df[cond_cols]))
 
     groups = df.groupby('GT Spec Name')
 
@@ -326,8 +326,7 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
         node_views[spec_name] = views
         node_names.append(spec_name)
 
-        spec_feat = np.array(spec["spec_feat"].iloc[0])
-        spec_features.append(spec_feat)
+        spec_features.append(spec_feat_by_name[spec_name])
 
     spec_features = np.stack(spec_features)
 
@@ -338,7 +337,7 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
     sim_matrix = cosine_similarity(weighted_features) # weighted
 
     if threshold is None:
-        threshold, _ = compute_elbow_threshold(csv_path=ALL_DATA, importances=importances)
+        threshold = _elbow_from_similarity(sim_matrix)
         print(f"[INFO] Auto-computed elbow threshold: {threshold:.6f}")
 
     edge_list = np.argwhere(sim_matrix >= threshold)
