@@ -1,5 +1,4 @@
 import os
-import joblib
 import pickle
 import json
 import torch
@@ -12,13 +11,17 @@ from torch.utils.data import DataLoader
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 
+from config.path import (
+    PREPROC_DIR, DS_PREPROCESSORS_PATH, PART_COLS_PATH,
+    TRAIN_W_NODE_PATH, VAL_W_NODE_PATH, TEST_W_NODE_PATH,
+)
 from logger import *
 from dataset import *
 from model import *
 
 def set_seed(seed=42):
     """
-    random seed 고정
+    Fix random seed
     """
     torch.manual_seed(seed)
     torch.cuda.manual_seed(seed)
@@ -31,7 +34,7 @@ def set_seed(seed=42):
 
 def seed_worker(worker_id):
     """
-    DataLoader의 각 worker마다 시드를 동일 맞추기 위한 함수
+    Function to align the seed across each DataLoader worker
     """
     worker_seed = torch.initial_seed() % 2**32
     np.random.seed(worker_seed)
@@ -39,11 +42,11 @@ def seed_worker(worker_id):
 
 def calc_metric(gt, pred):
     """
-    모델 성능 계산
+    Compute model performance metrics
     Args:
         gt: ground_truth
-        pred: 모델 예측 값
-    
+        pred: model prediction
+
     Returns:
         mae, rmse, r2, rsq
     """
@@ -56,13 +59,13 @@ def calc_metric(gt, pred):
 
 class customLabelEncoder(LabelEncoder):
     """
-    unseen label을 -1로 처리하는 LabelEncoder
+    LabelEncoder that maps unseen labels to -1
     """
     def transform(self, y):
         unseen_mask = ~np.isin(y, self.classes_)
-        y = np.where(unseen_mask, None, y)      # unseen을 None으로 치환
+        y = np.where(unseen_mask, None, y)      # replace unseen values with None
         out = super().transform([val if val is not None else self.classes_[0] for val in y])
-        out = np.where(unseen_mask, -1, out)    # unseen은 -1로 치환
+        out = np.where(unseen_mask, -1, out)    # replace unseen values with -1
         return out
 
 def normalize_spec_from_image_name(name: str) -> str:
@@ -91,13 +94,13 @@ def apply_part_columns_from_image(df: pd.DataFrame, part_columns, max_parts=4, s
 
 def preprocess(train_df, val_df, test_df, numerical_cols, nominal_cols, log_file):
     """
-    1) part column 추출 및 적용
-    2) part_cols 저장
+    1) extract and apply part columns
+    2) save part_cols
 
     Returns:
-        전처리된 train/val/test dataframe, part_cols
+        preprocessed train/val/test dataframes, part_cols
     """
-    os.makedirs('preproc', exist_ok=True)
+    os.makedirs(PREPROC_DIR, exist_ok=True)
     # Label Encoding
     encoders = {}
     for col in nominal_cols:
@@ -113,7 +116,7 @@ def preprocess(train_df, val_df, test_df, numerical_cols, nominal_cols, log_file
     val_df[numerical_cols] = scaler.transform(val_df[numerical_cols])
     test_df[numerical_cols] = scaler.transform(test_df[numerical_cols])
     
-    with open("preproc/ds_preprocessors.pkl", "wb") as f:
+    with open(DS_PREPROCESSORS_PATH, "wb") as f:
         pickle.dump({"encoder": encoders, "scaler": scaler}, f)
 
     # ----- Part columns -----
@@ -125,37 +128,38 @@ def preprocess(train_df, val_df, test_df, numerical_cols, nominal_cols, log_file
     test_w_node, _ = apply_part_columns_from_image(test_df, part_cols)
 
     log(f"Number of spec columns: {len(part_feature_cols)}", log_file)
-    with open("preproc/part_cols.json", "w") as f:
+    with open(PART_COLS_PATH, "w") as f:
         json.dump(part_feature_cols, f)
 
-    # fold별 데이터 저장
-    train_w_node.to_pickle(f'preproc/train_w_node.pkl')
-    val_w_node.to_pickle(f'preproc/val_w_node.pkl')
-    test_w_node.to_pickle(f'preproc/test_w_node.pkl')
+    # save the data
+    train_w_node.to_pickle(TRAIN_W_NODE_PATH)
+    val_w_node.to_pickle(VAL_W_NODE_PATH)
+    test_w_node.to_pickle(TEST_W_NODE_PATH)
 
     return train_w_node, val_w_node, test_w_node, part_feature_cols
 
 # for node_emb projection
-def build_model_and_dataloaders2(
+def build_model_and_dataloaders(
     model_name, hidden_dim, tab_out_dim, fusion_dim,
-    dropout_rate, device, train_df, val_df, test_df, 
-    image_dir, target_col, 
-    numerical_cols, nominal_cols, part_cols, 
-    batch_size, node_proj_dim, g
+    dropout_rate, device, train_df, val_df, test_df,
+    image_dir, target_col,
+    numerical_cols, nominal_cols, part_cols,
+    batch_size, g, args
     ):
     """
-    모델 + DataLoader 빌드 함수.
+    Function to build the model + DataLoaders.
 
     Args:
-        model_name (str): backbone 모델명
-        hidden_dim, tab_out_dim, fusion_dim (int): tabular/fusion 차원
-        dropout_rate (float): dropout 비율
+        model_name (str): backbone model name
+        hidden_dim, tab_out_dim, fusion_dim (int): tabular/fusion dimensions
+        dropout_rate (float): dropout rate
         device (torch.device): 'cuda' or 'cpu'
         train_df, val_df, test_df (pd.DataFrame)
-        image_dir (str): 이미지 경로
-        target_col (str): target 이름
+        image_dir (str): image directory
+        target_col (str): target column name
         batch_size (int)
         g (torch.Generator): torch generator
+        args: argparse Namespace (used for GRSWP's proj_dim)
 
     Returns:
         model, train_loader, val_loader, test_loader
@@ -167,20 +171,20 @@ def build_model_and_dataloaders2(
     tab_input_dim = len(numerical_cols) + len(nominal_cols) + len(part_cols)
     tab_model = TabMLP(input_dim=tab_input_dim, hidden_dim=hidden_dim,
                         output_dim=tab_out_dim, dropout_rate=dropout_rate)
-    
+
     node_emb_dim = len(train_df.iloc[0]['node_emb'])
 
     model = GRSWP(
         backbone, tab_model,
         image_out_dim=image_out_dim, tab_out_dim=tab_out_dim,
         node_emb_dim=node_emb_dim, fusion_dim=fusion_dim, dropout_rate=dropout_rate,
-        node_proj_dim=node_proj_dim
+        args=args
     ).to(device)
 
     feature_cols = numerical_cols + nominal_cols
-    train_dataset = MultimodalDataset2(train_df, image_dir, transform, target_col, feature_cols, part_cols)
-    val_dataset   = MultimodalDataset2(val_df, image_dir, transform, target_col, feature_cols, part_cols)
-    test_dataset  = MultimodalDataset2(test_df, image_dir, transform, target_col, feature_cols, part_cols)
+    train_dataset = MultimodalDataset(train_df, image_dir, transform, target_col, feature_cols, part_cols)
+    val_dataset   = MultimodalDataset(val_df, image_dir, transform, target_col, feature_cols, part_cols)
+    test_dataset  = MultimodalDataset(test_df, image_dir, transform, target_col, feature_cols, part_cols)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, num_workers=4,
                                 pin_memory=True, worker_init_fn=seed_worker, generator=g)

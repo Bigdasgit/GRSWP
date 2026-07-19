@@ -7,15 +7,15 @@ from torchvision.models import (inception_v3, resnet50, efficientnet_b0, alexnet
 
 def get_model(name, head=True):
     """
-    torchvision pretrained backbone 모델 로드
-    
+    Load a torchvision pretrained backbone model
+
     Args:
-        name (str): 모델 이름 ('inception', 'resnet', 'efficientnet', 'alexnet', 'vggnet')
-        head (bool): 마지막 레이어를 회귀용으로 교체할지 여부
+        name (str): model name ('inception', 'resnet', 'efficientnet', 'alexnet', 'vggnet')
+        head (bool): whether to replace the last layer with a regression head
 
     Returns:
-        model (nn.Module): 이미지 backbone 모델
-        transform (callable): 해당 모델의 입력 transform
+        model (nn.Module): image backbone model
+        transform (callable): input transform for the model
     """
     if name == 'inception':
         weights = Inception_V3_Weights.DEFAULT 
@@ -59,13 +59,13 @@ def get_model(name, head=True):
 
 class TabMLP(nn.Module):
     """
-    Tabular feature 인코더 (MLP 기반)
+    Tabular feature encoder (MLP-based)
 
     Args:
-        input_dim (int): 입력 차원
-        hidden_dim (int): hidden 차원
-        output_dim (int): 출력 차원 (image feature와 결합될 차원)
-        dropout_rate (float): dropout 비율
+        input_dim (int): input dimension
+        hidden_dim (int): hidden dimension
+        output_dim (int): output dimension (to be combined with image feature)
+        dropout_rate (float): dropout rate
     """
     def __init__(self, input_dim, hidden_dim, output_dim, dropout_rate):
         super(TabMLP, self).__init__()
@@ -85,8 +85,8 @@ class GRSWP(nn.Module):
     - tab_model: MLP
     - concat(image_feat, tab_feat, node_emb) → fusion → regressor
     """
-    def __init__(self, image_backbone, tab_model, image_out_dim, tab_out_dim, 
-                 node_emb_dim, fusion_dim, dropout_rate, node_proj_dim, args):
+    def __init__(self, image_backbone, tab_model, image_out_dim, tab_out_dim,
+                 node_emb_dim, fusion_dim, dropout_rate, args):
         super().__init__()
         self.image_backbone = image_backbone
         self.tab_model = tab_model
@@ -96,35 +96,25 @@ class GRSWP(nn.Module):
         elif hasattr(image_backbone, 'classifier'):
             self.image_backbone.classifier[-1] = nn.Identity()
 
-        if node_proj_dim is None:
-            raise SystemExit("Error: node_proj_dim must be provided.")
-        # self.node_proj_dim = node_proj_dim
-        self.node_proj = nn.Sequential(
-            nn.Linear(node_emb_dim, args.proj_dim),
-            nn.LayerNorm(args.proj_dim),
-            nn.GELU(),
-            nn.Dropout(0.1)
-        )
+        self.node_proj = self._make_proj(node_emb_dim, args.proj_dim)
+        self.img_proj = self._make_proj(image_out_dim, args.proj_dim)
+        self.tab_proj = self._make_proj(tab_out_dim, args.proj_dim)
 
-        self.img_proj = nn.Sequential(
-            nn.Linear(image_out_dim, args.proj_dim),
-            nn.LayerNorm(args.proj_dim), 
-            nn.GELU(),  
-            nn.Dropout(0.1) 
-        )
-        self.tab_proj = nn.Sequential(
-            nn.Linear(tab_out_dim, args.proj_dim),
-            nn.LayerNorm(args.proj_dim),
-            nn.GELU(),
-            nn.Dropout(0.1)
-        )
-
-        in_dim = args.proj_dim + args.proj_dim + args.proj_dim
+        in_dim = args.proj_dim * 3
         self.regressor = nn.Sequential(
             nn.Linear(in_dim, fusion_dim),
             nn.ReLU(),
             nn.Dropout(dropout_rate),
             nn.Linear(fusion_dim, 1)
+        )
+
+    @staticmethod
+    def _make_proj(in_dim, proj_dim):
+        return nn.Sequential(
+            nn.Linear(in_dim, proj_dim),
+            nn.LayerNorm(proj_dim),
+            nn.GELU(),
+            nn.Dropout(0.1)
         )
 
     def forward(self, image, tabular, node_emb):

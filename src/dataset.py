@@ -6,18 +6,18 @@ from torch.utils.data import Dataset
 from PIL import Image
 
 # ------------------------------
-# 멀티모달 데이터셋 (이미지 + Tabular + node_emb)
+# Multimodal dataset (image + tabular + node_emb)
 # ------------------------------
-class MultimodalDataset2(Dataset):
+class MultimodalDataset(Dataset):
     """
-    멀티모달(이미지 + tabular + node_emb) 데이터셋
+    Multimodal (image + tabular + node_emb) dataset
 
     Args:
-        dataframe (pd.DataFrame): 입력 데이터프레임
-        image_dir (str): 이미지 경로
-        transform (callable): 이미지 변환 함수
-        feature_cols (list[str]): tabular feature 컬럼 리스트
-        target_col (str or None): 타겟 컬럼
+        dataframe (pd.DataFrame): input dataframe
+        image_dir (str): image directory
+        transform (callable): image transform function
+        feature_cols (list[str]): list of tabular feature columns
+        target_col (str or None): target column
 
     Returns:
         - image, tabular, target

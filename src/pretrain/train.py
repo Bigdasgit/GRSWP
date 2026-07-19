@@ -1,14 +1,11 @@
 import torch
 import numpy as np
-import math
-from torch.utils.data import DataLoader, TensorDataset
-from tqdm import tqdm
-from utils_node import contrastive_loss, edge_dropout
+from utils_node import contrastive_loss
 from model_node import ProjectionHead
-import wandb
 
-def train_lightgcn_with_view2_og(model, node_views, node_names, 
-                               epochs, lr, device, num_views=3, batch_size_nodes=2048, tau=0.2):
+def train_lightgcn(model, node_views, node_names,
+                    epochs, lr, device,
+                    batch_size_nodes=2048, tau=0.2):
     proj = ProjectionHead(model.embedding_dim).to(device)
     optimizer = torch.optim.Adam(list(model.parameters()) + list(proj.parameters()), lr=lr)
     n_nodes = model.n_nodes
@@ -29,7 +26,7 @@ def train_lightgcn_with_view2_og(model, node_views, node_names,
     for epoch in range(1, epochs + 1):
         model.train()
         proj.train()
-        
+
         perm = torch.randperm(n_nodes, device=device)
         total_epoch_loss = 0.0
         num_steps = 0
@@ -38,17 +35,17 @@ def train_lightgcn_with_view2_og(model, node_views, node_names,
             optimizer.zero_grad()
 
             # anchor: View 2
-            h0_all = model.computer()
-            hv_all_list = [model.computer(X=Xv) for Xv in target_views]
-            
+            anchor_emb = model.propagate()
+            view_emb_list = [model.propagate(X=Xv) for Xv in target_views]
+
             batch = perm[step: step + batch_size_nodes]
-            
-            z0 = proj(h0_all[batch])
+
+            anchor_proj = proj(anchor_emb[batch])
 
             loss = 0.0
-            for hv_all in hv_all_list:
-                zv = proj(hv_all[batch])
-                loss += contrastive_loss(z0, zv, tau=tau)
+            for view_emb in view_emb_list:
+                view_proj = proj(view_emb[batch])
+                loss += contrastive_loss(anchor_proj, view_proj, tau=tau)
 
             loss /= len(target_views)
             loss.backward()
@@ -59,6 +56,5 @@ def train_lightgcn_with_view2_og(model, node_views, node_names,
 
         avg_loss = total_epoch_loss / num_steps
         print(f"[Epoch {epoch}/{epochs}] CL-only Loss={avg_loss:.4f}")
-        wandb.log({"epoch": epoch, "epoch_loss": loss})
 
     return model, proj
