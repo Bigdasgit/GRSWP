@@ -58,6 +58,10 @@ def main():
     val_df   = pd.read_pickle(VAL_DS_DATA)
     test_df  = pd.read_pickle(TEST_DS_DATA)
 
+    for name, split in (("train", train_df), ("val", val_df), ("test", test_df)):
+        if split.empty:
+            raise ValueError(f"Empty {name} split. Check the split files before training.")
+
     target_col = 'grip'
 
     # spec feature columns

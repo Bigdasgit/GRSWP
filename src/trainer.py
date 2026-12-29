@@ -27,6 +27,8 @@ def train_one_epoch(model, loader, optimizer, criterion, device):
         total_loss += loss.item() * y.size(0)
         total_count += y.size(0)
 
+    if not total_count:
+        raise ValueError("Training loader yielded no samples")
     return total_loss / total_count
 
 def evaluate(model, loader, criterion, device, return_preds=False):
@@ -68,6 +70,8 @@ def evaluate(model, loader, criterion, device, return_preds=False):
                 preds.extend(pred.squeeze(-1).tolist())
                 gts.extend(y.tolist())
 
+    if not total_count:
+        raise ValueError("Evaluation loader yielded no samples")
     mean_loss = total_loss / total_count
 
     avg_sample_time = total_forward_time / total_count
