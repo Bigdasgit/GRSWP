@@ -106,7 +106,7 @@ across runs, so use separate working directories for concurrent experiments.
 
 ## Tests
 
-From the repository root, run `python -m unittest discover -s tests -v`.
+From the repository root, run `python -m unittest discover -s tests -t . -v`.
 These tests use synthetic inputs and do not require tire images or proprietary CSV files.
 
 ## Citation

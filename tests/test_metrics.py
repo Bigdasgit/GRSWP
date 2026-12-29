@@ -1,6 +1,4 @@
 import unittest
-
-import _paths  # noqa: F401
 import warnings
 
 import numpy as np
