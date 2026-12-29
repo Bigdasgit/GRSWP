@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import os
 import json
@@ -140,7 +141,8 @@ def main():
 
     # test performance
     _, test_rmse, test_r2, test_rsq = calc_metric(gts, preds)
-    log(f"[Test] Total Time: {infer_time:.2f} sec | Per-sample: {avg_sample_ms:.2f} ms| Test MAE {test_mae:.4f} | Test RMSE {test_rmse:.4f} | Test R2 score {test_r2:.4f} | Test RSQ {test_rsq:.4f}", log_file)
+    rsq_text = f"{test_rsq:.4f}" if np.isfinite(test_rsq) else "N/A"
+    log(f"[Test] Total Time: {infer_time:.2f} sec | Per-sample: {avg_sample_ms:.2f} ms| Test MAE {test_mae:.4f} | Test RMSE {test_rmse:.4f} | Test R2 score {test_r2:.4f} | Test RSQ {rsq_text}", log_file)
 
     # test result
     result_df = pd.DataFrame({"prediction": preds, "ground_truth": gts})

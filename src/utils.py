@@ -8,7 +8,7 @@ from pathlib import Path
 import random
 
 from torch.utils.data import DataLoader
-from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
+from metrics import calc_metric
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 
 from config.path import (
@@ -39,23 +39,6 @@ def seed_worker(worker_id):
     worker_seed = torch.initial_seed() % 2**32
     np.random.seed(worker_seed)
     random.seed(worker_seed)
-
-def calc_metric(gt, pred):
-    """
-    Compute model performance metrics
-    Args:
-        gt: ground_truth
-        pred: model prediction
-
-    Returns:
-        mae, rmse, r2, rsq
-    """
-    mae = mean_absolute_error(gt, pred)
-    rmse = np.sqrt(mean_squared_error(gt, pred))
-    r2 = r2_score(gt, pred)
-    rsq = np.corrcoef(gt, pred)[0,1]**2
-
-    return mae, rmse, r2, rsq
 
 class customLabelEncoder(LabelEncoder):
     """
