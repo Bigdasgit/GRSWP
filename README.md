@@ -8,7 +8,7 @@ This repository provides an implementation of **GRSWP**, a multimodal pipeline t
 
 GRSWP consists of two stages:
 
-1. **Node embedding pretraining** (`src/pretrain/`) — builds a similarity graph over tire specs, where edges are weighted by cosine similarity of spec features scaled by Random Forest feature importance (importance w.r.t. `grip`). A LightGCN is trained with a contrastive objective over three aggregated footprint-image views per spec, producing one embedding vector per tire spec.
+1. **Node embedding pretraining** (`src/pretrain/`) — builds a similarity graph over tire specs, where edges are weighted by cosine similarity of spec features scaled by Random Forest feature importance (fit using only training split `grip` labels). A LightGCN is trained with a contrastive objective over three aggregated footprint-image views per spec, producing one embedding vector per tire spec.
 2. **Downstream grip prediction** (`src/`) — the pretrained node embedding is merged into the train/val/test splits and fused with footprint images and tabular spec features (each through its own projection head) to regress tire `grip`.
 
 ## Pipeline

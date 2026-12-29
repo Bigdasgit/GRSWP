@@ -184,10 +184,9 @@ def compute_elbow_threshold(
 
     return threshold, importances
 
-# 38 features
 def compute_feature_importance():
+    """Fit both the graph feature transform and RF using training labels only."""
     df_train = pd.read_csv(TRAIN_DATA)
-    df_val = pd.read_csv(VAL_DATA)
 
     with open(SPEC_COLUMNS, "r") as f:
         cols = json.load(f)
@@ -195,19 +194,16 @@ def compute_feature_importance():
     cat_cols = cols["nominal_cols"]  
     feature_cols = num_cols + cat_cols
 
-    X_all = pd.concat([df_train[feature_cols], df_val[feature_cols]], axis=0)
-    y_all = pd.concat([df_train['grip'], df_val['grip']], axis=0)
-
     pre = ColumnTransformer([
         ("num", StandardScaler(), num_cols),
         ("cat", OneHotEncoder(handle_unknown='ignore'), cat_cols)
     ])
 
-    X_all_pre = pre.fit_transform(X_all)
+    X_train = pre.fit_transform(df_train[feature_cols])
 
     rf = RandomForestRegressor(criterion='absolute_error',
                                random_state=42, n_jobs=-1)
-    rf.fit(X_all_pre, y_all)
+    rf.fit(X_train, df_train["grip"])
 
     importances = rf.feature_importances_
     joblib.dump(pre, EDGE_PREPROCESSOR_PATH)
