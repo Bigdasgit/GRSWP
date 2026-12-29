@@ -3,6 +3,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import random
+import warnings
 import pandas as pd
 import numpy as np
 import json
@@ -349,10 +350,18 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
     edge_list = np.argwhere(sim_matrix >= threshold)
     edge_list = edge_list[edge_list[:, 0] != edge_list[:, 1]]
 
+    if len(edge_list) == 0:
+        warnings.warn(
+            f"No edges survived threshold {threshold:.6g}. Check the spec features "
+            "or lower --threshold to enable neighbor propagation.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
     src, dst = edge_list[:, 0], edge_list[:, 1]
     weights = sim_matrix[src, dst]
 
-    edge_index = torch.tensor([src, dst], dtype=torch.long)
+    edge_index = torch.as_tensor(edge_list.T.copy(), dtype=torch.long)
     edge_weight = torch.tensor(weights, dtype=torch.float)
 
     return node_views, edge_index, edge_weight, node_names
