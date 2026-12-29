@@ -29,6 +29,8 @@ def main(args):
     g.manual_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    print(f"[INFO] Seed={args.seed} | Device={device} | Epochs={args.epochs} | LR={args.lr}")
+
     # --- image embedding load ---
     if IMG_EMB_AGG_PATH.exists():
         with open(IMG_EMB_AGG_PATH, "rb") as f:

@@ -48,6 +48,7 @@ def main():
     check_name, log_file = setup_logging(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    log(f"Run: {check_name} | Seed: {args.seed} | Device: {device}", log_file)
     set_seed(args.seed)
     g = torch.Generator()
     g.manual_seed(args.seed)
