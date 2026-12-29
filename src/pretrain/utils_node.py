@@ -133,6 +133,16 @@ def _elbow_from_similarity(sim_matrix, skip_ratio=0.001, max_pairs=1000000):
     return float(threshold)
 
 
+def _normalize_importances(importances, n_features):
+    weights = np.asarray(importances, dtype=np.float64)
+    if weights.shape != (n_features,):
+        raise ValueError(f"Expected {n_features} feature weights, got shape {weights.shape}")
+    total = weights.sum()
+    if not np.isfinite(total) or total <= 0 or (weights < 0).any():
+        raise ValueError("RF feature importances must be finite, nonnegative and have a positive sum")
+    return weights / total
+
+
 def compute_elbow_threshold(
     csv_path= ALL_DATA,
     importances=None,
@@ -164,15 +174,7 @@ def compute_elbow_threshold(
     if importances is None:
         importances = np.load(RF_FEATURE_IMPORTANCE_PATH)
 
-    importances = np.asarray(importances, dtype=np.float64)
-
-    if len(importances) != n_features:
-        raise ValueError(
-            f"Feature count mismatch: spec_features has {n_features}, "
-            f"but importances has {len(importances)}"
-        )
-
-    importances = importances / importances.sum()
+    importances = _normalize_importances(importances, n_features)
 
     X_weighted = spec_features * importances
     sim_matrix = cosine_similarity(X_weighted)
@@ -334,8 +336,9 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
     spec_features = np.stack(spec_features)
 
     # --- create edge ---
-    assert spec_features.shape[1] == len(importances)
-    importances = importances / importances.sum()
+    # Scale each transformed column before cosine similarity. The weight
+    # therefore appears in both vectors, including their L2 norms.
+    importances = _normalize_importances(importances, spec_features.shape[1])
     weighted_features = spec_features * importances
     sim_matrix = cosine_similarity(weighted_features) # weighted
 
