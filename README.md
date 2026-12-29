@@ -104,6 +104,11 @@ across runs, so use separate working directories for concurrent experiments.
 | Training | `logs/log_<run_id>.txt`, `ckpt/best_<run_id>.pth` | Run log and model with lowest validation MAE |
 | Evaluation | `infer/prediction_<run_id>.csv` | Predictions and ground truth in test order |
 
+## Tests
+
+From the repository root, run `python -m unittest discover -s tests -v`.
+These tests use synthetic inputs and do not require tire images or proprietary CSV files.
+
 ## Citation
 
 ```bibtex

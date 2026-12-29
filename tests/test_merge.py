@@ -1,5 +1,7 @@
 import unittest
 
+import _paths  # noqa: F401
+
 import pandas as pd
 
 from build_ds_data import merge_data

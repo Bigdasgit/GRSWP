@@ -2,6 +2,8 @@ import argparse
 from pathlib import Path
 import tempfile
 import unittest
+
+import _paths  # noqa: F401
 from unittest.mock import patch
 
 import cli
