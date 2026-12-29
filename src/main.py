@@ -33,10 +33,8 @@ def setup_logging(args):
     """
     Initialize experiment logging environment and return the log file
     """
-    check_name = 'grswp'
-
-    # Initialize log file
-    log_file = init_log(check_name, args.epochs, args.batch_size, args.lr)
+    log_file = init_log("grswp", args.epochs, args.batch_size, args.lr)
+    check_name = log_file.stem.removeprefix("log_")
     log(f"model: {args.model}, hidden_dim: {args.hidden_dim}, tab_out_dim: {args.tab_out_dim}, "
         f"proj_dim: {args.proj_dim}, fusion_dim: {args.fusion_dim}, dropout: {args.dropout}",
         log_file)
@@ -88,6 +86,7 @@ def main():
     optimizer = optim.Adam(model.parameters(), lr=args.lr)
     criterion = nn.L1Loss()
 
+    checkpoint = CKPT_DIR / f"best_{check_name}.pth"
     best_mae = float('inf')
     count = 0
 
@@ -114,7 +113,7 @@ def main():
             best_mae = val_mae
             count = 0
             os.makedirs(CKPT_DIR, exist_ok=True)
-            torch.save(model.state_dict(), CKPT_DIR / f"best_{check_name}.pth")
+            torch.save(model.state_dict(), checkpoint)
             log(f"[Model Saved] Epoch {epoch+1}, Val MAE: {val_mae:.4f}", log_file)
         else:
             count += 1
@@ -130,7 +129,9 @@ def main():
     log(f"[Time] {train_time:.2f} sec", log_file)
 
     # load best_model for test
-    model.load_state_dict(torch.load(CKPT_DIR / f"best_{check_name}.pth", map_location=device))
+    if not checkpoint.is_file():
+        raise RuntimeError("No checkpoint saved for this run. Check validation MAE for non-finite values.")
+    model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
 
     infer_start = time.time()
     # test
@@ -150,7 +151,7 @@ def main():
     os.makedirs(INFER_DIR, exist_ok=True)
     result_path = INFER_DIR / f"prediction_{check_name}.csv"
     result_df.to_csv(result_path, index=False)
-    print(f"[Saved] {result_path}")
+    log(f"[Saved] {result_path}", log_file)
 
 if __name__ == '__main__':
     main()
