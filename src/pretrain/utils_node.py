@@ -218,7 +218,10 @@ def compute_feature_importance():
 # contrastive loss
 def contrastive_loss(z1, z2, tau=0.2):
     """
-    z1, z2: [B, D], view embeddings
+    Symmetric InfoNCE for two [B, D] views in identical tire order.
+
+    The diagonal matches the same tire across views. Other batch entries
+    supply negatives. Transposing the logits reverses the anchor direction.
     """
     z1 = F.normalize(z1, dim=-1)
     z2 = F.normalize(z2, dim=-1)
@@ -231,9 +234,12 @@ def contrastive_loss(z1, z2, tau=0.2):
     return 0.5 * (loss_12 + loss_21)
 
 def build_normalized_adj(edge_index, num_nodes, edge_weight, self_loop=False, device="cuda"):
-    edge_index=edge_index.to(device)
-    edge_weight=edge_weight.to(device)
-    row, col = edge_index
+    """Construct D^(-1/2) A D^(-1/2) for the symmetric weighted graph.
+
+    D sums outgoing weights after optional self-loops. An isolated node
+    receives no propagated messages but retains its layer-zero embedding.
+    """
+    row, col = edge_index.to(device)
     values = edge_weight.to(device)
 
     if self_loop:

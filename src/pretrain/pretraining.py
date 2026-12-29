@@ -55,7 +55,9 @@ def main(args):
     node_init_emb = []
     for spec in node_names:
         vs = node_views[spec]
-        v_anchor = vs[1]    # median view
+        # The middle-pressure bin is the shared reference for both
+        # contrastive pairs and initializes the trainable embedding table.
+        v_anchor = vs[1]
         node_init_emb.append(v_anchor)
 
     node_init_emb = torch.tensor(
