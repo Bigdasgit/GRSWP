@@ -7,6 +7,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for locating the config package (src/config)
 
+from cli import positive_float, positive_int
 from config.path import IMG_EMB_AGG_PATH, NODE_EMB_PATH
 from model_node import LightGCN
 from train import train_lightgcn
@@ -15,8 +16,8 @@ from utils_node import *
 
 def get_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=int, default=100)
-    parser.add_argument("--lr", type=float, default=1e-3)
+    parser.add_argument("--epochs", type=positive_int, default=100)
+    parser.add_argument("--lr", type=positive_float, default=1e-3)
     parser.add_argument("--threshold", type=float, default=0.958)
     parser.add_argument("--n_layers", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)

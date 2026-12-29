@@ -8,6 +8,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
+from cli import positive_float, positive_int
 from config.path import FOOTPRINT_IMG_DIR, SPEC_COLUMNS, TRAIN_DS_DATA, VAL_DS_DATA, TEST_DS_DATA, CKPT_DIR, INFER_DIR
 from dataset import *
 from logger import init_log, log
@@ -17,14 +18,14 @@ from utils import *
 def get_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default='inception', help="backbone")
-    parser.add_argument("--epochs", type=int, default=300)
-    parser.add_argument("--batch_size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=0.0001)
+    parser.add_argument("--epochs", type=positive_int, default=300)
+    parser.add_argument("--batch_size", type=positive_int, default=16)
+    parser.add_argument("--lr", type=positive_float, default=0.0001)
     parser.add_argument("--dropout", type=float, default=0.2)
     parser.add_argument("--hidden_dim", type=int, default=1024, help='tabMLP hidden emb_dim')
     parser.add_argument("--tab_out_dim", type=int, default=512, help='tabular feature emb_dim')
     parser.add_argument("--fusion_dim", type=int, default=256, help='fusion dim')
-    parser.add_argument("--patience", type=int, default=20, help='early stopping patience')
+    parser.add_argument("--patience", type=positive_int, default=20, help='early stopping patience')
     parser.add_argument("--proj_dim", type=int, default=256, help='shared projection dim for image/tab/node before fusion')
     parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
