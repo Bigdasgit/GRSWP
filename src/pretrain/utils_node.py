@@ -252,19 +252,25 @@ def build_normalized_adj(edge_index, num_nodes, edge_weight, self_loop=False, de
 
 # agg_emb
 def build_views_per_spec_binned_mean(spec, img_emb):
-    # sort by Inflation Pressure
+    """Return low, middle and high pressure views for a single tire spec.
+
+    Split the pressure ranking before filtering missing embeddings. Each view
+    averages concatenated image and standardized test-condition features.
+    If a bin has no valid images, use the nearest available bin (lower on ties)
+    so that a missing view never shifts another view into the anchor slot.
+    """
     spec_sorted = spec.sort_values(by='Inflation Pressure').reset_index(drop=True)
     n = len(spec_sorted)
 
     if n == 0:
         raise ValueError("No valid data for this spec")
 
-    views = []
+    views = [None] * 3
 
-    # split 3 bins
+    # Extra rows go to the earlier bins when n is not divisible by three.
     chunks = np.array_split(np.arange(n), 3)
 
-    for chunk_indices in chunks:
+    for bin_id, chunk_indices in enumerate(chunks):
         if len(chunk_indices) == 0:
             continue
 
@@ -279,15 +285,12 @@ def build_views_per_spec_binned_mean(spec, img_emb):
 
         # mean aggregation
         if len(chunk_feats) > 0:
-            chunk_mean = np.mean(chunk_feats, axis=0)
-            views.append(chunk_mean)
+            views[bin_id] = np.mean(chunk_feats, axis=0)
 
-    if len(views) == 0:
+    valid = [i for i, view in enumerate(views) if view is not None]
+    if not valid:
         raise ValueError("No valid images for this spec")
-    while len(views) < 3:
-        views.append(views[len(views) % len(views)])
-    
-    return views[:3]
+    return [views[min(valid, key=lambda j: abs(j - i))] for i in range(3)]
 
 
 def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_views_per_spec_binned_mean):
