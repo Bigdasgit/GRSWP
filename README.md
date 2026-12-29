@@ -64,6 +64,14 @@ python build_ds_data.py
 python main.py
 ```
 
+### Graph construction and reproducibility
+
+By default, pretraining selects the elbow of the descending pairwise similarity curve.
+Pass `python pretraining.py --threshold 0.958` from `src/pretrain/` to use the previous fixed cutoff.
+This restores only the cutoff. Graph feature preprocessing and RF importance estimation now use
+training rows only, so graph weights and metrics can change. Rerun all three stages after upgrading.
+If there is no detectable elbow, supply a numeric threshold between 0 and 1.
+
 ## Citation
 
 TBD

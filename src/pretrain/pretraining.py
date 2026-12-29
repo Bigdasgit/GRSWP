@@ -7,7 +7,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for locating the config package (src/config)
 
-from cli import positive_float, positive_int
+from cli import positive_float, positive_int, similarity_threshold
 from config.path import IMG_EMB_AGG_PATH, NODE_EMB_PATH
 from model_node import LightGCN
 from train import train_lightgcn
@@ -21,7 +21,10 @@ def get_args():
     )
     parser.add_argument("--epochs", type=positive_int, default=100, help="Pretraining epochs")
     parser.add_argument("--lr", type=positive_float, default=1e-3, help="Adam learning rate")
-    parser.add_argument("--threshold", type=float, default=0.958, help="Minimum edge similarity")
+    parser.add_argument(
+        "--threshold", type=similarity_threshold, default=None,
+        help="Minimum cosine similarity in [0, 1]. Omit for automatic elbow detection.",
+    )
     parser.add_argument("--n_layers", type=int, default=2, help="LightGCN propagation layers")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for model and data loading")
     return parser.parse_args()

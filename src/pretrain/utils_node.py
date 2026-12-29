@@ -107,7 +107,11 @@ def extract_img_embeddings(device, batch_size=32, g=None):
     return img2emb
 
 def _elbow_from_similarity(sim_matrix, skip_ratio=0.001, max_pairs=1000000):
-    """Find elbow threshold using KneeLocator"""
+    """Rank distinct unordered tire pairs by decreasing similarity.
+
+    Exclude self-pairs and skip the extreme upper tail before applying
+    Kneedle. The threshold is the similarity at the knee, not its rank.
+    """
     triu_idx = np.triu_indices(sim_matrix.shape[0], k=1)
     vals = sim_matrix[triu_idx]
 
@@ -122,11 +126,16 @@ def _elbow_from_similarity(sim_matrix, skip_ratio=0.001, max_pairs=1000000):
     x = x_full[start_idx:start_idx + max_pairs]
     y = y_full[start_idx:start_idx + max_pairs]
 
+    if len(y) < 3 or not np.isfinite(y).all() or np.ptp(y) == 0:
+        raise ValueError(
+            "Elbow detection requires at least three finite pair scores with variation. "
+            "Use --threshold with an explicit similarity for this graph."
+        )
     kneedle = KneeLocator(x, y, curve="convex", direction="decreasing")
     threshold = kneedle.knee_y
 
-    if threshold is None:
-        raise ValueError("KneeLocator failed to find elbow threshold.")
+    if threshold is None or not np.isfinite(threshold):
+        raise ValueError("No elbow detected. Set --threshold to an explicit similarity.")
 
     print(f"[INFO] Elbow index: {kneedle.knee}")
     print(f"[INFO] Elbow threshold: {threshold:.6f}")
