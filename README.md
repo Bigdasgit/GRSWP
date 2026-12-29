@@ -60,6 +60,26 @@ python build_ds_data.py
 python main.py
 ```
 
+### Main options
+
+Use `python pretraining.py --help` in `src/pretrain/` or `python main.py --help` in `src/` for all options.
+
+| Option | Pretraining | Downstream | Meaning |
+|---|---|---|---|
+| `--epochs` | 100 | 300 | Training epochs, subject to downstream early stopping |
+| `--lr` | 0.001 | 0.0001 | Adam learning rate |
+| `--seed` | 42 | 42 | Model and data loader seed (RF uses a fixed 42) |
+| `--threshold` | Automatic | — | Minimum similarity for a graph edge |
+| `--n_layers` | 2 | — | LightGCN propagation steps |
+| `--model` | — | inception | Image backbone |
+| `--batch_size` | — | 16 | Samples per batch |
+| `--dropout` | — | 0.2 | Tabular and fusion dropout |
+| `--patience` | — | 20 | Epochs without validation MAE improvement |
+| `--hidden_dim` | — | 1024 | Tabular hidden width |
+| `--tab_out_dim` | — | 512 | Tabular output width |
+| `--proj_dim` | — | 256 | Projection width per modality |
+| `--fusion_dim` | — | 256 | Hidden width after concatenation |
+
 ### Graph construction and reproducibility
 
 By default, pretraining selects the elbow of the descending pairwise similarity curve.
