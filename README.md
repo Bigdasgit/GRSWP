@@ -88,6 +88,22 @@ This restores only the cutoff. Graph feature preprocessing and RF importance est
 training rows only, so graph weights and metrics can change. Rerun all three stages after upgrading.
 If there is no detectable elbow, supply a numeric threshold between 0 and 1.
 
+## Generated artifacts
+
+Paths are relative to `src/`. Each downstream run uses a shared run ID for its log,
+best checkpoint and test predictions. Preprocessing and embedding files are shared
+across runs, so use separate working directories for concurrent experiments.
+
+| Stage | Paths | Contents |
+|---|---|---|
+| Image encoding | `img2emb.pkl` | Cached footprint embeddings. Remove this cache before rerunning with changed images. |
+| Graph construction | `edge_preprocessors.joblib`, `rf_feature_importance.npy` | Fitted feature transformer and weights |
+| Pretraining | `pretrain/node_emb.pkl` | Spec names and their final node embeddings |
+| Merge | `data/ds_data/{train,val,test}_w_emb.pkl` | Split data with aligned embeddings |
+| Preprocessing | `preproc/` | Encoders, scaler, part columns and processed splits |
+| Training | `logs/log_<run_id>.txt`, `ckpt/best_<run_id>.pth` | Run log and model with lowest validation MAE |
+| Evaluation | `infer/prediction_<run_id>.csv` | Predictions and ground truth in test order |
+
 ## Citation
 
 ```bibtex
