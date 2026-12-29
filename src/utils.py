@@ -69,12 +69,12 @@ class customLabelEncoder(LabelEncoder):
         return out
 
 def normalize_spec_from_image_name(name: str) -> str:
-    stem = Path(str(name)).stem            
-    base = stem.split('_')[0]              
+    stem = Path(str(name)).stem
+    base = stem.split('_')[0]
     return base
 
 def extract_part_columns_from_train(df_train: pd.DataFrame, max_parts=4, src_col="image_name"):
-    specs = df_train[src_col].dropna().map(normalize_spec_from_image_name) 
+    specs = df_train[src_col].dropna().map(normalize_spec_from_image_name)
     split_parts = specs.map(lambda s: s.split('-')[:max_parts])
     unique_parts = sorted(set(p for parts in split_parts for p in parts if p))
     return unique_parts
@@ -84,7 +84,7 @@ def apply_part_columns_from_image(df: pd.DataFrame, part_columns, max_parts=4, s
         if pd.isna(name): return set()
         spec = normalize_spec_from_image_name(name)
         return set(spec.split('-')[:max_parts])
-    
+
     part_sets = df[src_col].map(to_set)
     part_mat = np.stack([[1 if p in s else 0 for p in part_columns] for s in part_sets], axis=0).astype("uint8")
     part_feature_cols = [f"part_{p}" for p in part_columns]
@@ -115,7 +115,7 @@ def preprocess(train_df, val_df, test_df, numerical_cols, nominal_cols, log_file
     train_df[numerical_cols] = scaler.fit_transform(train_df[numerical_cols])
     val_df[numerical_cols] = scaler.transform(val_df[numerical_cols])
     test_df[numerical_cols] = scaler.transform(test_df[numerical_cols])
-    
+
     with open(DS_PREPROCESSORS_PATH, "wb") as f:
         pickle.dump({"encoder": encoders, "scaler": scaler}, f)
 
