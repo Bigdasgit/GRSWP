@@ -15,12 +15,15 @@ from utils_node import *
 
 
 def get_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=positive_int, default=100)
-    parser.add_argument("--lr", type=positive_float, default=1e-3)
-    parser.add_argument("--threshold", type=float, default=0.958)
-    parser.add_argument("--n_layers", type=int, default=2)
-    parser.add_argument("--seed", type=int, default=42)
+    parser = argparse.ArgumentParser(
+        description="Pretrain LightGCN on three footprint pressure views.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--epochs", type=positive_int, default=100, help="Pretraining epochs")
+    parser.add_argument("--lr", type=positive_float, default=1e-3, help="Adam learning rate")
+    parser.add_argument("--threshold", type=float, default=0.958, help="Minimum edge similarity")
+    parser.add_argument("--n_layers", type=int, default=2, help="LightGCN propagation layers")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for model and data loading")
     return parser.parse_args()
 
 
