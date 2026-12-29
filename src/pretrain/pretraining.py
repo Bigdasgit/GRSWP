@@ -7,6 +7,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for locating the config package (src/config)
 
+from cli import positive_float, positive_int, similarity_threshold
 from config.path import IMG_EMB_AGG_PATH, NODE_EMB_PATH
 from model_node import LightGCN
 from train import train_lightgcn
@@ -14,12 +15,18 @@ from utils_node import *
 
 
 def get_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=int, default=100)
-    parser.add_argument("--lr", type=float, default=1e-3)
-    parser.add_argument("--threshold", type=float, default=0.958)
-    parser.add_argument("--n_layers", type=int, default=2)
-    parser.add_argument("--seed", type=int, default=42)
+    parser = argparse.ArgumentParser(
+        description="Pretrain LightGCN on three footprint pressure views.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--epochs", type=positive_int, default=100, help="Pretraining epochs")
+    parser.add_argument("--lr", type=positive_float, default=1e-3, help="Adam learning rate")
+    parser.add_argument(
+        "--threshold", type=similarity_threshold, default=None,
+        help="Minimum cosine similarity in [0, 1]. Omit for automatic elbow detection.",
+    )
+    parser.add_argument("--n_layers", type=int, default=2, help="LightGCN propagation layers")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for model and data loading")
     return parser.parse_args()
 
 
@@ -28,6 +35,8 @@ def main(args):
     g = torch.Generator()
     g.manual_seed(args.seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    print(f"[INFO] Seed={args.seed} | Device={device} | Epochs={args.epochs} | LR={args.lr}")
 
     # --- image embedding load ---
     if IMG_EMB_AGG_PATH.exists():
@@ -49,7 +58,9 @@ def main(args):
     node_init_emb = []
     for spec in node_names:
         vs = node_views[spec]
-        v_anchor = vs[1]    # median view
+        # The middle-pressure bin is the shared reference for both
+        # contrastive pairs and initializes the trainable embedding table.
+        v_anchor = vs[1]
         node_init_emb.append(v_anchor)
 
     node_init_emb = torch.tensor(

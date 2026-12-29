@@ -15,7 +15,8 @@ def merge_data(df: pd.DataFrame, node_emb: dict, merge_df: pd.DataFrame):
     Look up the GT Spec Name corresponding to image_name in merge_df
     and map only the matching node embedding
     """
-    df.drop(['GT Spec Name'], axis=1, inplace=True)
+    # all_data.csv is authoritative. Split files may omit or repeat the spec column.
+    df = df.drop(columns=["GT Spec Name"], errors="ignore")
     final_emb_dict = node_emb["final_emb"]
     df = pd.merge(df, merge_df[["image_name", "GT Spec Name"]], how='left', on='image_name',
                   validate="many_to_one")

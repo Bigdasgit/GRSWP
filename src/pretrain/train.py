@@ -10,7 +10,8 @@ def train_lightgcn(model, node_views, node_names,
     optimizer = torch.optim.Adam(list(model.parameters()) + list(proj.parameters()), lr=lr)
     n_nodes = model.n_nodes
 
-    # view tensor
+    # Low and high views both have shape [N tires, D features]. Keep the
+    # anchor's node order so batch indices select the same tires in each view.
     views_v1 = []
     views_v3 = []
     for spec in node_names:
@@ -44,7 +45,7 @@ def train_lightgcn(model, node_views, node_names,
 
             batch = perm[step: step + batch_size_nodes]
 
-            anchor_proj = proj(anchor_emb[batch])
+            anchor_proj = proj(anchor_emb[batch])  # [batch size, projection dim]
 
             loss = 0.0
             for view_emb in view_emb_list:

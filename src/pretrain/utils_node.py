@@ -3,11 +3,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import random
+import warnings
 import pandas as pd
 import numpy as np
 import json
 import pickle
-import joblib
 from pathlib import Path
 
 from torch.utils.data import DataLoader
@@ -16,14 +16,18 @@ from tqdm import tqdm
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # for locating the config package (src/config)
 
 from config.path import *
-from kneed import KneeLocator
 from sklearn.metrics.pairwise import cosine_similarity
 from torchvision.models import inception_v3, Inception_V3_Weights
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import StandardScaler
 
 from dataset_node import ImageDataset
+from graph_features import (
+    _elbow_from_similarity,
+    _normalize_importances,
+    build_views_per_spec_binned_mean,
+    compute_elbow_threshold,
+    compute_feature_importance,
+)
 
 __all__ = [
     "set_seed",
@@ -105,117 +109,13 @@ def extract_img_embeddings(device, batch_size=32, g=None):
 
     return img2emb
 
-def _elbow_from_similarity(sim_matrix, skip_ratio=0.001, max_pairs=1000000):
-    """Find elbow threshold using KneeLocator"""
-    triu_idx = np.triu_indices(sim_matrix.shape[0], k=1)
-    vals = sim_matrix[triu_idx]
-
-    order = np.argsort(vals)[::-1]
-    vals_sorted = vals[order]
-
-    x_full = np.arange(1, len(vals_sorted) + 1)
-    y_full = vals_sorted
-
-    start_idx = int(len(y_full) * skip_ratio)
-
-    x = x_full[start_idx:start_idx + max_pairs]
-    y = y_full[start_idx:start_idx + max_pairs]
-
-    kneedle = KneeLocator(x, y, curve="convex", direction="decreasing")
-    threshold = kneedle.knee_y
-
-    if threshold is None:
-        raise ValueError("KneeLocator failed to find elbow threshold.")
-
-    print(f"[INFO] Elbow index: {kneedle.knee}")
-    print(f"[INFO] Elbow threshold: {threshold:.6f}")
-
-    return float(threshold)
-
-
-def compute_elbow_threshold(
-    csv_path= ALL_DATA,
-    importances=None,
-    skip_ratio=0.001,
-    max_pairs=1000000,
-    ):
-    df = pd.read_csv(csv_path)
-
-    with open(SPEC_COLUMNS, "r") as f:
-        cols = json.load(f)
-    num_cols = cols["numerical_cols"]
-    cat_cols = cols["nominal_cols"]
-    feature_cols = num_cols + cat_cols
-
-    edge_pre = joblib.load(EDGE_PREPROCESSOR_PATH)
-
-    # spec_feat is always identical within a GT Spec Name, so transforming one row per spec is enough
-    spec_unique = df.drop_duplicates(subset="GT Spec Name")
-    X_spec = edge_pre.transform(spec_unique[feature_cols])
-
-    if hasattr(X_spec, "toarray"):
-        X_spec = X_spec.toarray()
-    else:
-        X_spec = np.asarray(X_spec)
-
-    spec_features = X_spec
-
-    n_features = spec_features.shape[1]
-    if importances is None:
-        importances = np.load(RF_FEATURE_IMPORTANCE_PATH)
-
-    importances = np.asarray(importances, dtype=np.float64)
-
-    if len(importances) != n_features:
-        raise ValueError(
-            f"Feature count mismatch: spec_features has {n_features}, "
-            f"but importances has {len(importances)}"
-        )
-
-    importances = importances / importances.sum()
-
-    X_weighted = spec_features * importances
-    sim_matrix = cosine_similarity(X_weighted)
-
-    threshold = _elbow_from_similarity(sim_matrix, skip_ratio=skip_ratio, max_pairs=max_pairs)
-
-    return threshold, importances
-
-# 38 features
-def compute_feature_importance():
-    df_train = pd.read_csv(TRAIN_DATA)
-    df_val = pd.read_csv(VAL_DATA)
-
-    with open(SPEC_COLUMNS, "r") as f:
-        cols = json.load(f)
-    num_cols = cols["numerical_cols"]
-    cat_cols = cols["nominal_cols"]  
-    feature_cols = num_cols + cat_cols
-
-    X_all = pd.concat([df_train[feature_cols], df_val[feature_cols]], axis=0)
-    y_all = pd.concat([df_train['grip'], df_val['grip']], axis=0)
-
-    pre = ColumnTransformer([
-        ("num", StandardScaler(), num_cols),
-        ("cat", OneHotEncoder(handle_unknown='ignore'), cat_cols)
-    ])
-
-    X_all_pre = pre.fit_transform(X_all)
-
-    rf = RandomForestRegressor(criterion='absolute_error',
-                               random_state=42, n_jobs=-1)
-    rf.fit(X_all_pre, y_all)
-
-    importances = rf.feature_importances_
-    joblib.dump(pre, EDGE_PREPROCESSOR_PATH)
-    np.save(RF_FEATURE_IMPORTANCE_PATH, importances)
-
-    return pre, importances
-
 # contrastive loss
 def contrastive_loss(z1, z2, tau=0.2):
     """
-    z1, z2: [B, D], view embeddings
+    Symmetric InfoNCE for two [B, D] views in identical tire order.
+
+    The diagonal matches the same tire across views. Other batch entries
+    supply negatives. Transposing the logits reverses the anchor direction.
     """
     z1 = F.normalize(z1, dim=-1)
     z2 = F.normalize(z2, dim=-1)
@@ -228,9 +128,12 @@ def contrastive_loss(z1, z2, tau=0.2):
     return 0.5 * (loss_12 + loss_21)
 
 def build_normalized_adj(edge_index, num_nodes, edge_weight, self_loop=False, device="cuda"):
-    edge_index=edge_index.to(device)
-    edge_weight=edge_weight.to(device)
-    row, col = edge_index
+    """Construct D^(-1/2) A D^(-1/2) for the symmetric weighted graph.
+
+    D sums outgoing weights after optional self-loops. An isolated node
+    receives no propagated messages but retains its layer-zero embedding.
+    """
+    row, col = edge_index.to(device)
     values = edge_weight.to(device)
 
     if self_loop:
@@ -249,46 +152,6 @@ def build_normalized_adj(edge_index, num_nodes, edge_weight, self_loop=False, de
         torch.stack([row, col]), norm_values, torch.Size([num_nodes, num_nodes])
     ).coalesce()
     return adj
-
-# agg_emb
-def build_views_per_spec_binned_mean(spec, img_emb):
-    # sort by Inflation Pressure
-    spec_sorted = spec.sort_values(by='Inflation Pressure').reset_index(drop=True)
-    n = len(spec_sorted)
-
-    if n == 0:
-        raise ValueError("No valid data for this spec")
-
-    views = []
-
-    # split 3 bins
-    chunks = np.array_split(np.arange(n), 3)
-
-    for chunk_indices in chunks:
-        if len(chunk_indices) == 0:
-            continue
-
-        chunk_feats = []
-        for idx in chunk_indices:
-            row = spec_sorted.iloc[idx]
-            img_name = row["image_name"]
-            if img_name in img_emb:
-                img_feat = np.array(img_emb[img_name])
-                cond_feat = np.array(row["cond_feat"])
-                chunk_feats.append(np.concatenate([img_feat, cond_feat]))
-
-        # mean aggregation
-        if len(chunk_feats) > 0:
-            chunk_mean = np.mean(chunk_feats, axis=0)
-            views.append(chunk_mean)
-
-    if len(views) == 0:
-        raise ValueError("No valid images for this spec")
-    while len(views) < 3:
-        views.append(views[len(views) % len(views)])
-    
-    return views[:3]
-
 
 def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_views_per_spec_binned_mean):
     df = pd.read_csv(ALL_DATA)
@@ -331,8 +194,9 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
     spec_features = np.stack(spec_features)
 
     # --- create edge ---
-    assert spec_features.shape[1] == len(importances)
-    importances = importances / importances.sum()
+    # Scale each transformed column before cosine similarity. The weight
+    # therefore appears in both vectors, including their L2 norms.
+    importances = _normalize_importances(importances, spec_features.shape[1])
     weighted_features = spec_features * importances
     sim_matrix = cosine_similarity(weighted_features) # weighted
 
@@ -343,10 +207,18 @@ def build_graph_with_views(img_emb, threshold=None, view_builder_func=build_view
     edge_list = np.argwhere(sim_matrix >= threshold)
     edge_list = edge_list[edge_list[:, 0] != edge_list[:, 1]]
 
+    if len(edge_list) == 0:
+        warnings.warn(
+            f"No edges survived threshold {threshold:.6g}. Check the spec features "
+            "or lower --threshold to enable neighbor propagation.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
     src, dst = edge_list[:, 0], edge_list[:, 1]
     weights = sim_matrix[src, dst]
 
-    edge_index = torch.tensor([src, dst], dtype=torch.long)
+    edge_index = torch.as_tensor(edge_list.T.copy(), dtype=torch.long)
     edge_weight = torch.tensor(weights, dtype=torch.float)
 
     return node_views, edge_index, edge_weight, node_names

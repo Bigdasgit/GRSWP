@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import os
 import json
@@ -7,6 +8,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
+from cli import positive_float, positive_int
 from config.path import FOOTPRINT_IMG_DIR, SPEC_COLUMNS, TRAIN_DS_DATA, VAL_DS_DATA, TEST_DS_DATA, CKPT_DIR, INFER_DIR
 from dataset import *
 from logger import init_log, log
@@ -14,28 +16,30 @@ from trainer import train_one_epoch, evaluate
 from utils import *
 
 def get_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default='inception', help="backbone")
-    parser.add_argument("--epochs", type=int, default=300)
-    parser.add_argument("--batch_size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=0.0001)
-    parser.add_argument("--dropout", type=float, default=0.2)
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate the multimodal wet grip regressor.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--model", default="inception", help="Image backbone",
+                        choices=["inception", "resnet", "efficientnet", "alexnet", "vggnet"])
+    parser.add_argument("--epochs", type=positive_int, default=300, help="Maximum training epochs")
+    parser.add_argument("--batch_size", type=positive_int, default=16, help="Samples per batch")
+    parser.add_argument("--lr", type=positive_float, default=0.0001, help="Adam learning rate")
+    parser.add_argument("--dropout", type=float, default=0.2, help="Dropout probability for the tabular and fusion layers")
     parser.add_argument("--hidden_dim", type=int, default=1024, help='tabMLP hidden emb_dim')
     parser.add_argument("--tab_out_dim", type=int, default=512, help='tabular feature emb_dim')
     parser.add_argument("--fusion_dim", type=int, default=256, help='fusion dim')
-    parser.add_argument("--patience", type=int, default=20, help='early stopping patience')
+    parser.add_argument("--patience", type=positive_int, default=20, help='early stopping patience')
     parser.add_argument("--proj_dim", type=int, default=256, help='shared projection dim for image/tab/node before fusion')
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for model and data loading")
     return parser.parse_args()
 
 def setup_logging(args):
     """
     Initialize experiment logging environment and return the log file
     """
-    check_name = 'grswp'
-
-    # Initialize log file
-    log_file = init_log(check_name, args.epochs, args.batch_size, args.lr)
+    log_file = init_log("grswp", args.epochs, args.batch_size, args.lr)
+    check_name = log_file.stem.removeprefix("log_")
     log(f"model: {args.model}, hidden_dim: {args.hidden_dim}, tab_out_dim: {args.tab_out_dim}, "
         f"proj_dim: {args.proj_dim}, fusion_dim: {args.fusion_dim}, dropout: {args.dropout}",
         log_file)
@@ -49,6 +53,7 @@ def main():
     check_name, log_file = setup_logging(args)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+    log(f"Run: {check_name} | Seed: {args.seed} | Device: {device}", log_file)
     set_seed(args.seed)
     g = torch.Generator()
     g.manual_seed(args.seed)
@@ -57,6 +62,10 @@ def main():
     train_df = pd.read_pickle(TRAIN_DS_DATA)
     val_df   = pd.read_pickle(VAL_DS_DATA)
     test_df  = pd.read_pickle(TEST_DS_DATA)
+
+    for name, split in (("train", train_df), ("val", val_df), ("test", test_df)):
+        if split.empty:
+            raise ValueError(f"Empty {name} split. Check the split files before training.")
 
     target_col = 'grip'
 
@@ -83,6 +92,7 @@ def main():
     optimizer = optim.Adam(model.parameters(), lr=args.lr)
     criterion = nn.L1Loss()
 
+    checkpoint = CKPT_DIR / f"best_{check_name}.pth"
     best_mae = float('inf')
     count = 0
 
@@ -109,7 +119,7 @@ def main():
             best_mae = val_mae
             count = 0
             os.makedirs(CKPT_DIR, exist_ok=True)
-            torch.save(model.state_dict(), CKPT_DIR / f"best_{check_name}.pth")
+            torch.save(model.state_dict(), checkpoint)
             log(f"[Model Saved] Epoch {epoch+1}, Val MAE: {val_mae:.4f}", log_file)
         else:
             count += 1
@@ -125,7 +135,9 @@ def main():
     log(f"[Time] {train_time:.2f} sec", log_file)
 
     # load best_model for test
-    model.load_state_dict(torch.load(CKPT_DIR / f"best_{check_name}.pth", map_location=device))
+    if not checkpoint.is_file():
+        raise RuntimeError("No checkpoint saved for this run. Check validation MAE for non-finite values.")
+    model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
 
     infer_start = time.time()
     # test
@@ -136,7 +148,8 @@ def main():
 
     # test performance
     _, test_rmse, test_r2, test_rsq = calc_metric(gts, preds)
-    log(f"[Test] Total Time: {infer_time:.2f} sec | Per-sample: {avg_sample_ms:.2f} ms| Test MAE {test_mae:.4f} | Test RMSE {test_rmse:.4f} | Test R2 score {test_r2:.4f} | Test RSQ {test_rsq:.4f}", log_file)
+    rsq_text = f"{test_rsq:.4f}" if np.isfinite(test_rsq) else "N/A"
+    log(f"[Test] Total Time: {infer_time:.2f} sec | Per-sample: {avg_sample_ms:.2f} ms| Test MAE {test_mae:.4f} | Test RMSE {test_rmse:.4f} | Test R2 score {test_r2:.4f} | Test RSQ {rsq_text}", log_file)
 
     # test result
     result_df = pd.DataFrame({"prediction": preds, "ground_truth": gts})
@@ -144,7 +157,7 @@ def main():
     os.makedirs(INFER_DIR, exist_ok=True)
     result_path = INFER_DIR / f"prediction_{check_name}.csv"
     result_df.to_csv(result_path, index=False)
-    print(f"[Saved] {result_path}")
+    log(f"[Saved] {result_path}", log_file)
 
 if __name__ == '__main__':
     main()
