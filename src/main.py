@@ -16,18 +16,22 @@ from trainer import train_one_epoch, evaluate
 from utils import *
 
 def get_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--model", default='inception', help="backbone")
-    parser.add_argument("--epochs", type=positive_int, default=300)
-    parser.add_argument("--batch_size", type=positive_int, default=16)
-    parser.add_argument("--lr", type=positive_float, default=0.0001)
-    parser.add_argument("--dropout", type=float, default=0.2)
+    parser = argparse.ArgumentParser(
+        description="Train and evaluate the multimodal wet grip regressor.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument("--model", default="inception", help="Image backbone",
+                        choices=["inception", "resnet", "efficientnet", "alexnet", "vggnet"])
+    parser.add_argument("--epochs", type=positive_int, default=300, help="Maximum training epochs")
+    parser.add_argument("--batch_size", type=positive_int, default=16, help="Samples per batch")
+    parser.add_argument("--lr", type=positive_float, default=0.0001, help="Adam learning rate")
+    parser.add_argument("--dropout", type=float, default=0.2, help="Dropout probability for the tabular and fusion layers")
     parser.add_argument("--hidden_dim", type=int, default=1024, help='tabMLP hidden emb_dim')
     parser.add_argument("--tab_out_dim", type=int, default=512, help='tabular feature emb_dim')
     parser.add_argument("--fusion_dim", type=int, default=256, help='fusion dim')
     parser.add_argument("--patience", type=positive_int, default=20, help='early stopping patience')
     parser.add_argument("--proj_dim", type=int, default=256, help='shared projection dim for image/tab/node before fusion')
-    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for model and data loading")
     return parser.parse_args()
 
 def setup_logging(args):
