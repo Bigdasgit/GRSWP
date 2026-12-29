@@ -74,4 +74,12 @@ If there is no detectable elbow, supply a numeric threshold between 0 and 1.
 
 ## Citation
 
-TBD
+```bibtex
+@inproceedings{seo2026grswp,
+  author = {Dong-Hyuk Seo and Young-Chan Kim and Masoud Rehyani Hamedani and Doo-Won Lee and Sang-Wook Kim},
+  title = {Hours to Milliseconds: Rapid and Accurate Wet Grip Prediction via Graph-Based Semi-Supervised Learning in Tire Development},
+  booktitle = {Proceedings of the 35th ACM International Conference on Information and Knowledge Management},
+  year = {2026},
+  doi = {10.1145/3799682.3840162}
+}
+```
