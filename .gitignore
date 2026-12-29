@@ -27,6 +27,11 @@ Thumbs.db
 
 # Data (raw + generated)
 data/
+# Local feature schema and alternate checkpoint formats
+/src/config/spec_columns.json
+*.pt
+*.pth
+*.ckpt
 img2emb.pkl
 edge_preprocessors.joblib
 rf_feature_importance.npy
